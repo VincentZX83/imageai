@@ -1,0 +1,1594 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 图片生成器</title>
+    <style>
+        /* ==========================================
+           CSS 变量 & 全局重置
+           ========================================== */
+        :root {
+            --bg-primary: #1a1a1f;
+            --bg-secondary: #252530;
+            --bg-card: #2a2a35;
+            --bg-input: #1e1e28;
+            --text-primary: #f0f0f0;
+            --text-secondary: #b0b0b8;
+            --text-muted: #808088;
+            --purple-400: #a78bfa;
+            --purple-500: #8b5cf6;
+            --purple-600: #7c3aed;
+            --purple-gradient: linear-gradient(135deg, #7c3aed 0%, #a78bfa 50%, #c084fc 100%);
+            --green-400: #4ade80;
+            --green-500: #22c55e;
+            --border-color: #3a3a48;
+            --shadow-lg: 0 20px 60px rgba(0, 0, 0, 0.5);
+            --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.4);
+            --radius-lg: 18px;
+            --radius-md: 12px;
+            --radius-sm: 8px;
+            --transition: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            background-color: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            line-height: 1.6;
+            /* 暗色背景纹理 */
+            background-image:
+                radial-gradient(ellipse at 20% 20%, rgba(124, 58, 237, 0.06) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 80%, rgba(167, 139, 250, 0.04) 0%, transparent 50%);
+        }
+
+        /* ==========================================
+           主布局容器
+           ========================================== */
+        .app-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 24px 20px 60px;
+            display: flex;
+            gap: 32px;
+            min-height: 100vh;
+        }
+
+        /* 左侧主内容区 */
+        .main-column {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* 右侧历史记录（桌面端） */
+        .history-column {
+            width: 280px;
+            flex-shrink: 0;
+        }
+
+        /* ==========================================
+           页面头部
+           ========================================== */
+        .header {
+            text-align: center;
+            margin-bottom: 28px;
+            padding-top: 16px;
+        }
+
+        .header .logo-icon {
+            display: inline-block;
+            width: 52px;
+            height: 52px;
+            background: var(--purple-gradient);
+            border-radius: 14px;
+            margin-bottom: 12px;
+            font-size: 28px;
+            line-height: 52px;
+            box-shadow: 0 8px 24px rgba(124, 58, 237, 0.35);
+        }
+
+        .header h1 {
+            font-size: 2rem;
+            font-weight: 700;
+            background: var(--purple-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            letter-spacing: -0.02em;
+        }
+
+        .header .subtitle {
+            color: var(--text-secondary);
+            font-size: 0.95rem;
+            margin-top: 4px;
+        }
+
+        /* ==========================================
+           输入卡片
+           ========================================== */
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-lg);
+            padding: 28px 32px;
+            width: 100%;
+            max-width: 620px;
+            box-shadow: var(--shadow-md);
+            transition: var(--transition);
+        }
+
+        .card:hover {
+            border-color: rgba(139, 92, 246, 0.3);
+        }
+
+        /* 文本输入框 */
+        .prompt-label {
+            display: block;
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            margin-bottom: 8px;
+            font-weight: 500;
+        }
+
+        .prompt-input {
+            width: 100%;
+            padding: 14px 18px;
+            background: var(--bg-input);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            color: var(--text-primary);
+            font-size: 0.95rem;
+            outline: none;
+            transition: var(--transition);
+            resize: vertical;
+            min-height: 56px;
+            font-family: inherit;
+        }
+
+        .prompt-input::placeholder {
+            color: var(--text-muted);
+        }
+
+        .prompt-input:focus {
+            border-color: var(--purple-500);
+            box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.15);
+        }
+
+        /* 负向提示词输入框 */
+        .negative-prompt-input {
+            width: 100%;
+            padding: 10px 14px;
+            background: var(--bg-input);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            color: var(--text-secondary);
+            font-size: 0.82rem;
+            outline: none;
+            transition: var(--transition);
+            resize: vertical;
+            min-height: 38px;
+            font-family: inherit;
+        }
+
+        .negative-prompt-input::placeholder {
+            color: var(--text-muted);
+            font-size: 0.8rem;
+        }
+
+        .negative-prompt-input:focus {
+            border-color: rgba(220, 38, 38, 0.4);
+            box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.08);
+        }
+
+        /* 尺寸选择区域 */
+        .section-label {
+            display: block;
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            margin: 20px 0 8px;
+            font-weight: 500;
+        }
+
+        .size-group {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .size-btn {
+            flex: 1;
+            min-width: 90px;
+            padding: 10px 16px;
+            background: var(--bg-input);
+            border: 1.5px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: var(--transition);
+            font-weight: 500;
+            white-space: nowrap;
+        }
+
+        .size-btn:hover {
+            border-color: var(--purple-400);
+            color: var(--text-primary);
+        }
+
+        .size-btn.active {
+            background: rgba(139, 92, 246, 0.15);
+            border-color: var(--purple-500);
+            color: var(--purple-400);
+            box-shadow: 0 0 12px rgba(139, 92, 246, 0.2);
+        }
+
+        /* 模型选择下拉框 */
+        .model-select {
+            width: 100%;
+            padding: 10px 14px;
+            background: var(--bg-input);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            color: var(--text-primary);
+            font-size: 0.85rem;
+            outline: none;
+            cursor: pointer;
+            transition: var(--transition);
+            font-family: inherit;
+            appearance: none;
+            -webkit-appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23808088' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 14px center;
+            padding-right: 36px;
+        }
+
+        .model-select:focus {
+            border-color: var(--purple-500);
+            box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.15);
+        }
+
+        .model-select option {
+            background: var(--bg-card);
+            color: var(--text-primary);
+        }
+
+        /* 模型说明小字 */
+        .model-hint {
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            margin-top: 4px;
+        }
+
+        .model-hint .tag-free {
+            color: var(--green-400);
+        }
+
+        .model-hint .tag-premium {
+            color: #fbbf24;
+        }
+
+        /* ==========================================
+           画质增强选项行
+           ========================================== */
+        .options-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            margin-top: 16px;
+            flex-wrap: wrap;
+        }
+
+        /* 增强开关 */
+        .toggle-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .toggle-label-text {
+            font-size: 0.82rem;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+
+        .toggle-switch {
+            position: relative;
+            width: 44px;
+            height: 24px;
+            flex-shrink: 0;
+        }
+
+        .toggle-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .toggle-slider {
+            position: absolute;
+            inset: 0;
+            background: var(--border-color);
+            border-radius: 24px;
+            cursor: pointer;
+            transition: var(--transition);
+        }
+
+        .toggle-slider::before {
+            content: '';
+            position: absolute;
+            width: 18px;
+            height: 18px;
+            left: 3px;
+            bottom: 3px;
+            background: #fff;
+            border-radius: 50%;
+            transition: var(--transition);
+        }
+
+        .toggle-switch input:checked+.toggle-slider {
+            background: var(--purple-500);
+        }
+
+        .toggle-switch input:checked+.toggle-slider::before {
+            transform: translateX(20px);
+        }
+
+        /* 质量预设标签 */
+        .quality-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 4px 10px;
+            background: rgba(74, 222, 128, 0.1);
+            border: 1px solid rgba(74, 222, 128, 0.2);
+            border-radius: 20px;
+            font-size: 0.72rem;
+            color: var(--green-400);
+        }
+
+        /* 生成按钮 */
+        .generate-btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            width: 100%;
+            margin-top: 22px;
+            padding: 14px 24px;
+            background: var(--purple-gradient);
+            border: none;
+            border-radius: var(--radius-md);
+            color: #fff;
+            font-size: 1.05rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: var(--transition);
+            font-family: inherit;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .generate-btn::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.15) 100%);
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .generate-btn:hover:not(:disabled)::after {
+            opacity: 1;
+        }
+
+        .generate-btn:hover:not(:disabled) {
+            transform: translateY(-1px);
+            box-shadow: 0 8px 32px rgba(124, 58, 237, 0.45);
+        }
+
+        .generate-btn:active:not(:disabled) {
+            transform: translateY(0);
+        }
+
+        .generate-btn:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+            filter: grayscale(30%);
+        }
+
+        .btn-icon {
+            font-size: 1.2rem;
+        }
+
+        /* ==========================================
+           提示词小贴士（可折叠）
+           ========================================== */
+        .tips-toggle {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-top: 10px;
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            cursor: pointer;
+            user-select: none;
+            padding: 4px 0;
+            transition: color 0.2s;
+        }
+
+        .tips-toggle:hover {
+            color: var(--purple-400);
+        }
+
+        .tips-toggle .arrow {
+            display: inline-block;
+            transition: transform 0.3s;
+            font-size: 0.65rem;
+        }
+
+        .tips-toggle .arrow.open {
+            transform: rotate(90deg);
+        }
+
+        .tips-content {
+            display: none;
+            margin-top: 10px;
+            padding: 14px 16px;
+            background: var(--bg-input);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            font-size: 0.78rem;
+            color: var(--text-muted);
+            line-height: 1.7;
+        }
+
+        .tips-content.visible {
+            display: block;
+        }
+
+        .tips-content span.keyword {
+            color: var(--purple-400);
+        }
+
+        .tips-content .good {
+            color: var(--green-400);
+        }
+
+        .tips-content .bad {
+            color: #f87171;
+        }
+
+        /* ==========================================
+           加载动画
+           ========================================== */
+        .loading-area {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 48px 20px;
+            width: 100%;
+            max-width: 620px;
+        }
+
+        .loading-area.visible {
+            display: flex;
+        }
+
+        .spinner {
+            width: 44px;
+            height: 44px;
+            border: 3px solid var(--border-color);
+            border-top-color: var(--purple-500);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        .loading-text {
+            margin-top: 16px;
+            color: var(--text-secondary);
+            font-size: 0.95rem;
+            animation: pulse-text 1.5s ease-in-out infinite;
+        }
+
+        /* 加载时显示 enhance 状态 */
+        .loading-hint {
+            margin-top: 6px;
+            color: var(--text-muted);
+            font-size: 0.78rem;
+        }
+
+        @keyframes pulse-text {
+            0%,
+            100% {
+                opacity: 0.5;
+            }
+            50% {
+                opacity: 1;
+            }
+        }
+
+        /* ==========================================
+           结果展示区
+           ========================================== */
+        .result-area {
+            display: none;
+            width: 100%;
+            max-width: 620px;
+            margin-top: 24px;
+        }
+
+        .result-area.visible {
+            display: block;
+        }
+
+        .result-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-lg);
+            overflow: hidden;
+            box-shadow: var(--shadow-lg);
+        }
+
+        .result-image-wrap {
+            position: relative;
+            cursor: pointer;
+            background: #111;
+            overflow: hidden;
+        }
+
+        .result-image-wrap img {
+            display: block;
+            width: 100%;
+            height: auto;
+            transition: transform 0.3s;
+        }
+
+        .result-image-wrap:hover img {
+            transform: scale(1.02);
+        }
+
+        .result-image-wrap::after {
+            content: '🔍 点击放大';
+            position: absolute;
+            bottom: 12px;
+            right: 12px;
+            background: rgba(0, 0, 0, 0.7);
+            color: #fff;
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 0.78rem;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .result-image-wrap:hover::after {
+            opacity: 1;
+        }
+
+        .result-info {
+            padding: 16px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .result-prompt {
+            color: var(--text-secondary);
+            font-size: 0.85rem;
+            flex: 1;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .download-btn {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 18px;
+            background: var(--bg-input);
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            color: var(--text-primary);
+            font-size: 0.85rem;
+            cursor: pointer;
+            transition: var(--transition);
+            font-family: inherit;
+            white-space: nowrap;
+        }
+
+        .download-btn:hover {
+            background: rgba(139, 92, 246, 0.2);
+            border-color: var(--purple-500);
+            color: var(--purple-400);
+        }
+
+        /* ==========================================
+           错误提示
+           ========================================== */
+        .error-toast {
+            display: none;
+            align-items: center;
+            gap: 10px;
+            width: 100%;
+            max-width: 620px;
+            margin-top: 16px;
+            padding: 14px 20px;
+            background: rgba(220, 38, 38, 0.12);
+            border: 1px solid rgba(220, 38, 38, 0.35);
+            border-radius: var(--radius-md);
+            color: #fca5a5;
+            font-size: 0.9rem;
+        }
+
+        .error-toast.visible {
+            display: flex;
+        }
+
+        /* ==========================================
+           模态框（图片放大）
+           ========================================== */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.85);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+        }
+
+        .modal-overlay.visible {
+            display: flex;
+        }
+
+        .modal-content {
+            position: relative;
+            max-width: 90vw;
+            max-height: 90vh;
+            border-radius: var(--radius-lg);
+            overflow: hidden;
+            box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7);
+        }
+
+        .modal-content img {
+            display: block;
+            max-width: 90vw;
+            max-height: 85vh;
+            border-radius: var(--radius-lg);
+        }
+
+        .modal-close {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            width: 36px;
+            height: 36px;
+            background: rgba(0, 0, 0, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 50%;
+            color: #fff;
+            font-size: 1.2rem;
+            cursor: pointer;
+            transition: var(--transition);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 2;
+        }
+
+        .modal-close:hover {
+            background: rgba(220, 38, 38, 0.6);
+            border-color: rgba(220, 38, 38, 0.6);
+        }
+
+        .modal-prompt {
+            position: absolute;
+            bottom: 12px;
+            left: 12px;
+            right: 60px;
+            background: rgba(0, 0, 0, 0.7);
+            color: #fff;
+            padding: 8px 14px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        /* ==========================================
+           历史记录侧栏
+           ========================================== */
+        .history-panel {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-lg);
+            padding: 20px;
+            box-shadow: var(--shadow-md);
+            position: sticky;
+            top: 24px;
+        }
+
+        .history-title {
+            font-size: 0.95rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 4px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .history-subtitle {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            margin-bottom: 16px;
+        }
+
+        .history-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-height: 600px;
+            overflow-y: auto;
+        }
+
+        .history-list::-webkit-scrollbar {
+            width: 4px;
+        }
+
+        .history-list::-webkit-scrollbar-thumb {
+            background: var(--border-color);
+            border-radius: 4px;
+        }
+
+        .history-empty {
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 0.82rem;
+            padding: 28px 0;
+            line-height: 1.8;
+        }
+
+        .history-item {
+            display: flex;
+            gap: 10px;
+            padding: 10px;
+            background: var(--bg-input);
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            transition: var(--transition);
+            border: 1px solid transparent;
+        }
+
+        .history-item:hover {
+            border-color: var(--purple-500);
+            background: rgba(139, 92, 246, 0.08);
+        }
+
+        .history-thumb {
+            width: 52px;
+            height: 52px;
+            border-radius: 6px;
+            object-fit: cover;
+            flex-shrink: 0;
+            background: #1a1a1f;
+        }
+
+        .history-info {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 3px;
+        }
+
+        .history-prompt-text {
+            font-size: 0.78rem;
+            color: var(--text-secondary);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .history-size-text {
+            font-size: 0.7rem;
+            color: var(--text-muted);
+        }
+
+        /* 历史记录项中的 enhance 标记 */
+        .history-badge {
+            display: inline-block;
+            font-size: 0.6rem;
+            padding: 1px 5px;
+            background: rgba(139, 92, 246, 0.2);
+            color: var(--purple-400);
+            border-radius: 3px;
+            margin-left: 4px;
+        }
+
+        .history-clear {
+            display: block;
+            width: 100%;
+            margin-top: 14px;
+            padding: 7px;
+            background: transparent;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            color: var(--text-muted);
+            font-size: 0.78rem;
+            cursor: pointer;
+            transition: var(--transition);
+            font-family: inherit;
+        }
+
+        .history-clear:hover {
+            color: #fca5a5;
+            border-color: rgba(220, 38, 38, 0.4);
+        }
+
+        /* ==========================================
+           页脚
+           ========================================== */
+        .footer {
+            text-align: center;
+            margin-top: 40px;
+            color: var(--text-muted);
+            font-size: 0.78rem;
+        }
+
+        .footer a {
+            color: var(--purple-400);
+            text-decoration: none;
+        }
+
+        .footer a:hover {
+            text-decoration: underline;
+        }
+
+        /* ==========================================
+           移动端响应式 ≤768px
+           ========================================== */
+        @media (max-width: 768px) {
+            .app-container {
+                flex-direction: column;
+                padding: 16px 14px 40px;
+                gap: 20px;
+            }
+
+            .header h1 {
+                font-size: 1.5rem;
+            }
+
+            .header .subtitle {
+                font-size: 0.85rem;
+            }
+
+            .card {
+                padding: 20px 18px;
+            }
+
+            .size-btn {
+                font-size: 0.82rem;
+                padding: 8px 12px;
+            }
+
+            .options-row {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+
+            .history-column {
+                width: 100%;
+            }
+
+            .history-panel {
+                position: static;
+            }
+
+            .history-list {
+                flex-direction: row;
+                flex-wrap: wrap;
+                max-height: none;
+                overflow-y: visible;
+            }
+
+            .history-item {
+                width: calc(50% - 5px);
+            }
+
+            .history-thumb {
+                width: 40px;
+                height: 40px;
+            }
+
+            .result-image-wrap::after {
+                opacity: 1;
+                font-size: 0.7rem;
+                padding: 4px 10px;
+            }
+
+            .modal-content img {
+                max-width: 95vw;
+                max-height: 80vh;
+            }
+        }
+
+        @media (max-width: 400px) {
+            .history-item {
+                width: 100%;
+            }
+
+            .size-group {
+                flex-direction: column;
+            }
+
+            .header h1 {
+                font-size: 1.3rem;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+        <!-- ========== 左侧主内容区 ========== -->
+        <main class="main-column">
+            <!-- 页面头部 -->
+            <header class="header">
+                <div class="logo-icon">🎨</div>
+                <h1>AI 图片生成器</h1>
+                <p class="subtitle">输入描述词，生成独一无二的图片 · 免费免注册</p>
+            </header>
+
+            <!-- 输入卡片 -->
+            <div class="card" id="inputCard">
+                <!-- 正向提示词 -->
+                <label class="prompt-label" for="promptInput">📝 描述词（英文 · 必填）</label>
+                <textarea
+                    id="promptInput"
+                    class="prompt-input"
+                    rows="2"
+                    placeholder="请输入英文描述词，例如：a cute cat wearing a wizard hat..."
+                ></textarea>
+
+                <!-- 负向提示词 —— 排除不想要的元素 -->
+                <label class="prompt-label" for="negativePromptInput" style="margin-top:14px;">
+                    🚫 排除内容（英文 · 选填 · 帮助提高质量）
+                </label>
+                <textarea
+                    id="negativePromptInput"
+                    class="negative-prompt-input"
+                    rows="1"
+                    placeholder="例如：distorted face, extra fingers, bad anatomy, blurry, low quality, ugly"
+                ></textarea>
+
+                <!-- 尺寸选择 -->
+                <span class="section-label">📐 图片尺寸</span>
+                <div class="size-group" id="sizeGroup">
+                    <button class="size-btn" data-width="512" data-height="512">512×512</button>
+                    <button class="size-btn" data-width="750" data-height="750">750×750</button>
+                    <button class="size-btn active" data-width="1024" data-height="1024">1024×1024</button>
+                </div>
+
+                <!-- AI 模型选择 -->
+                <span class="section-label">🧠 AI 模型</span>
+                <select class="model-select" id="modelSelect">
+                    <option value="flux">Flux — 通用推荐（✅ 免费）</option>
+                    <option value="turbo">Turbo — 速度更快（✅ 免费）</option>
+                    <option value="seedream">Seedream — 人脸写实最强（🔑 需 API Key）</option>
+                    <option value="nanobanana">NanoBanana — 综合画质最佳（🔑 需 API Key）</option>
+                    <option value="kontext">Kontext — 图像编辑增强（🔑 需 API Key）</option>
+                    <option value="gptimage">GPT-Image — 细节最清晰（🔑 需 API Key）</option>
+                </select>
+                <p class="model-hint" id="modelHint">
+                    <span class="tag-free">●</span> Flux / Turbo 免费可用 &nbsp;|&nbsp;
+                    <span class="tag-premium">●</span> 其余模型需在 <a href="https://auth.pollinations.ai" target="_blank" rel="noopener" style="color:var(--purple-400);">auth.pollinations.ai</a> 获取 API Key
+                </p>
+
+                <!-- 增强选项行 -->
+                <div class="options-row">
+                    <!-- AI 增强提示词开关 -->
+                    <div class="toggle-group">
+                        <label class="toggle-switch" title="启用后 AI 会自动优化你的提示词，显著提升画质">
+                            <input type="checkbox" id="enhanceToggle" checked />
+                            <span class="toggle-slider"></span>
+                        </label>
+                        <span class="toggle-label-text">✨ AI 增强提示词</span>
+                    </div>
+
+                    <!-- 自动注入画质关键词 -->
+                    <div class="toggle-group">
+                        <label class="toggle-switch" title="自动添加 professional photography、highly detailed 等画质关键词">
+                            <input type="checkbox" id="qualityBoostToggle" checked />
+                            <span class="toggle-slider"></span>
+                        </label>
+                        <span class="toggle-label-text">🎯 画质关键词</span>
+                    </div>
+                </div>
+
+                <!-- 生成按钮 -->
+                <button class="generate-btn" id="generateBtn">
+                    <span class="btn-icon">✨</span> 生成图片
+                </button>
+
+                <!-- 提示词技巧（可折叠） -->
+                <div class="tips-toggle" id="tipsToggle">
+                    <span class="arrow" id="tipsArrow">▶</span> 💡 如何写出更好的提示词？
+                </div>
+                <div class="tips-content" id="tipsContent">
+                    <strong>✅ 推荐写法（具体、细腻）：</strong><br>
+                    <span class="good">"professional portrait photograph of a young woman, soft studio lighting, shallow depth of field, sharp focus on eyes, 85mm lens, highly detailed skin texture, natural expression"</span><br><br>
+                    <strong>❌ 避免写法（模糊、太短）：</strong><br>
+                    <span class="bad">"a woman"</span> 或 <span class="bad">"a person standing"</span><br><br>
+                    📌 <strong>关键技巧：</strong><br>
+                    · 加上 <span class="keyword">professional photograph / 4K / highly detailed / sharp focus</span> 等画质词<br>
+                    · 描述 <span class="keyword">光照、镜头、构图</span>（如 studio lighting, 85mm lens）<br>
+                    · 排除内容里填 <span class="keyword">extra fingers, bad anatomy, distorted face, blurry</span><br>
+                    · 开启 <span class="keyword">AI 增强提示词</span> 让系统自动优化你的描述
+                </div>
+            </div>
+
+            <!-- 加载动画区域 -->
+            <div class="loading-area" id="loadingArea">
+                <div class="spinner"></div>
+                <p class="loading-text">正在生成中，请稍候...</p>
+                <p class="loading-hint" id="loadingHint"></p>
+            </div>
+
+            <!-- 错误提示 -->
+            <div class="error-toast" id="errorToast">
+                <span>⚠️</span> 生成失败，请检查网络后重试
+            </div>
+
+            <!-- 结果展示区 -->
+            <div class="result-area" id="resultArea">
+                <div class="result-card">
+                    <div class="result-image-wrap" id="resultImageWrap">
+                        <img id="resultImage" src="" alt="生成的图片" />
+                    </div>
+                    <div class="result-info">
+                        <span class="result-prompt" id="resultPrompt"></span>
+                        <button class="download-btn" id="downloadBtn">
+                            ⬇ 下载图片
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 页脚 -->
+            <p class="footer">
+                由 <a href="https://pollinations.ai" target="_blank" rel="noopener">Pollinations.ai</a> 提供 AI 模型支持 · 免费生成，无需注册
+            </p>
+        </main>
+
+        <!-- ========== 右侧历史记录（桌面端） / 底部（移动端） ========== -->
+        <aside class="history-column">
+            <div class="history-panel" id="historyPanel">
+                <div class="history-title">🕐 历史记录</div>
+                <div class="history-subtitle">最近生成（最多 8 张）</div>
+                <div class="history-list" id="historyList">
+                    <div class="history-empty">
+                        📭 暂无记录<br>生成第一张图片吧！
+                    </div>
+                </div>
+                <button class="history-clear" id="clearHistoryBtn">🗑 清空记录</button>
+            </div>
+        </aside>
+    </div>
+
+    <!-- ========== 图片放大模态框 ========== -->
+    <div class="modal-overlay" id="modalOverlay">
+        <div class="modal-content">
+            <button class="modal-close" id="modalClose">✕</button>
+            <img id="modalImage" src="" alt="放大查看" />
+            <span class="modal-prompt" id="modalPrompt"></span>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            // ==========================================
+            // DOM 元素引用
+            // ==========================================
+            const promptInput = document.getElementById('promptInput');
+            const negativePromptInput = document.getElementById('negativePromptInput');
+            const generateBtn = document.getElementById('generateBtn');
+            const sizeGroup = document.getElementById('sizeGroup');
+            const modelSelect = document.getElementById('modelSelect');
+            const modelHint = document.getElementById('modelHint');
+            const enhanceToggle = document.getElementById('enhanceToggle');
+            const qualityBoostToggle = document.getElementById('qualityBoostToggle');
+            const loadingArea = document.getElementById('loadingArea');
+            const loadingHint = document.getElementById('loadingHint');
+            const errorToast = document.getElementById('errorToast');
+            const resultArea = document.getElementById('resultArea');
+            const resultImage = document.getElementById('resultImage');
+            const resultImageWrap = document.getElementById('resultImageWrap');
+            const resultPrompt = document.getElementById('resultPrompt');
+            const downloadBtn = document.getElementById('downloadBtn');
+            const historyList = document.getElementById('historyList');
+            const clearHistoryBtn = document.getElementById('clearHistoryBtn');
+            const modalOverlay = document.getElementById('modalOverlay');
+            const modalImage = document.getElementById('modalImage');
+            const modalPrompt = document.getElementById('modalPrompt');
+            const modalClose = document.getElementById('modalClose');
+            const tipsToggle = document.getElementById('tipsToggle');
+            const tipsArrow = document.getElementById('tipsArrow');
+            const tipsContent = document.getElementById('tipsContent');
+
+            // ==========================================
+            // 状态变量
+            // ==========================================
+            let selectedWidth = 1024; // 当前选中的宽度（默认 1024，提高画质）
+            let selectedHeight = 1024; // 当前选中的高度
+            let isGenerating = false;
+
+            // 免费模型列表
+            const FREE_MODELS = ['flux', 'turbo'];
+
+            // ==========================================
+            // 模型切换事件：根据所选模型更新提示信息
+            // ==========================================
+            modelSelect.addEventListener('change', function() {
+                const model = modelSelect.value;
+                if (FREE_MODELS.includes(model)) {
+                    modelHint.innerHTML =
+                        '<span class="tag-free">●</span> 当前为免费模型，可直接使用';
+                } else {
+                    modelHint.innerHTML =
+                        '<span class="tag-premium">⚠ 付费模型需要 API Key，否则将自动降级为 Flux</span>';
+                }
+            });
+
+            // ==========================================
+            // 折叠/展开提示词小贴士
+            // ==========================================
+            tipsToggle.addEventListener('click', function() {
+                const isOpen = tipsContent.classList.toggle('visible');
+                tipsArrow.classList.toggle('open', isOpen);
+            });
+
+            // ==========================================
+            // 尺寸选择按钮事件（事件委托）
+            // ==========================================
+            sizeGroup.addEventListener('click', function(e) {
+                const btn = e.target.closest('.size-btn');
+                if (!btn || isGenerating) return;
+
+                sizeGroup.querySelectorAll('.size-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+
+                selectedWidth = parseInt(btn.dataset.width, 10);
+                selectedHeight = parseInt(btn.dataset.height, 10);
+            });
+
+            // ==========================================
+            // 核心：构建增强后的 prompt
+            // 根据用户设置，自动注入画质关键词
+            // ==========================================
+            function buildEnhancedPrompt(rawPrompt) {
+                let prompt = rawPrompt.trim();
+
+                // 如果启用了"画质关键词"，自动添加高质量修饰词
+                if (qualityBoostToggle.checked) {
+                    // 检查用户是否已经写了类似的画质词，避免重复
+                    const qualityTerms = [
+                        'professional', 'highly detailed', 'sharp focus', '4K',
+                        'high quality', 'masterpiece', '8K', 'ultra detailed',
+                        'photorealistic', 'hyperrealistic', 'HD', 'studio lighting'
+                    ];
+                    const hasQualityTerm = qualityTerms.some(term =>
+                        prompt.toLowerCase().includes(term.toLowerCase())
+                    );
+
+                    if (!hasQualityTerm) {
+                        // 在 prompt 末尾追加画质关键词（不是前置，避免覆盖用户意图）
+                        prompt = prompt +
+                            ', highly detailed, professional photography, sharp focus, natural lighting, 4K quality';
+                    }
+                }
+
+                return prompt;
+            }
+
+            // ==========================================
+            // 核心：构建 API URL
+            // 使用 image.pollinations.ai（免费无需认证）
+            // ==========================================
+            function buildApiUrl(prompt, negativePrompt) {
+                const encodedPrompt = encodeURIComponent(prompt);
+                const seed = Math.floor(Math.random() * 999999) + 1;
+                let selectedModel = modelSelect.value;
+
+                // 付费模型需要 API Key，否则自动降级为 flux
+                if (!FREE_MODELS.includes(selectedModel)) {
+                    const apiKey = localStorage.getItem('pollinations_api_key');
+                    if (!apiKey || !apiKey.trim()) {
+                        console.warn(`⚠️ 模型 "${selectedModel}" 需要 API Key，自动降级为 flux`);
+                        selectedModel = 'flux';
+                    }
+                }
+
+                // 使用 image.pollinations.ai 端点（免费免认证）
+                let url =
+                    `https://image.pollinations.ai/prompt/${encodedPrompt}?width=${selectedWidth}&height=${selectedHeight}&nologo=true&model=${selectedModel}&seed=${seed}`;
+
+                // AI 增强（LLM 优化提示词）
+                if (enhanceToggle.checked) {
+                    url += '&enhance=true';
+                }
+
+                // 负向提示词
+                if (negativePrompt && negativePrompt.trim()) {
+                    const encodedNegative = encodeURIComponent(negativePrompt.trim());
+                    url += `&negative=${encodedNegative}`;
+                }
+
+                // 如果有 API Key（付费用户），附加到 URL
+                const apiKey = localStorage.getItem('pollinations_api_key');
+                if (apiKey && apiKey.trim()) {
+                    url += `&key=${encodeURIComponent(apiKey.trim())}`;
+                }
+
+                return url;
+            }
+
+            // ==========================================
+            // 生成图片按钮事件
+            // ==========================================
+            generateBtn.addEventListener('click', async function() {
+                if (isGenerating) return;
+
+                // 获取原始 prompt
+                const rawPrompt = promptInput.value.trim();
+                if (!rawPrompt) {
+                    promptInput.focus();
+                    promptInput.style.borderColor = '#dc2626';
+                    setTimeout(() => { promptInput.style.borderColor = ''; }, 1500);
+                    return;
+                }
+
+                // 构建增强后的 prompt（注入画质关键词）
+                const finalPrompt = buildEnhancedPrompt(rawPrompt);
+
+                // 获取负向提示词
+                const negativePrompt = negativePromptInput.value.trim();
+
+                // 进入生成状态
+                isGenerating = true;
+                generateBtn.disabled = true;
+                generateBtn.innerHTML =
+                    '<span class="spinner" style="width:18px;height:18px;border-width:2px;"></span> 生成中...';
+
+                // 隐藏上一次的结果和错误
+                resultArea.classList.remove('visible');
+                errorToast.classList.remove('visible');
+                loadingArea.classList.add('visible');
+
+                // 显示当前使用的增强设置
+                const statusParts = [];
+                if (enhanceToggle.checked) statusParts.push('AI增强已开启');
+                if (qualityBoostToggle.checked) statusParts.push('画质关键词已注入');
+                if (negativePrompt) statusParts.push('负向提示词已启用');
+                loadingHint.textContent = statusParts.join(' · ');
+
+                try {
+                    // 构建 API URL
+                    const apiUrl = buildApiUrl(finalPrompt, negativePrompt);
+
+                    console.log('🔗 API 请求地址:', apiUrl);
+                    console.log('📝 原始提示词:', rawPrompt);
+                    console.log('✨ 增强后提示词:', finalPrompt);
+                    if (negativePrompt) console.log('🚫 负向提示词:', negativePrompt);
+
+                    // 使用 Image 对象加载图片
+                    const img = await loadImageAsync(apiUrl);
+
+                    // 图片加载成功
+                    resultImage.src = img.src;
+                    resultPrompt.textContent = `📝 ${rawPrompt}（${selectedWidth}×${selectedHeight} · ${modelSelect.value}）`;
+                    resultArea.classList.add('visible');
+
+                    // 保存到历史记录（保存原始 prompt 和增强设置）
+                    saveToHistory(img.src, rawPrompt, selectedWidth, selectedHeight, {
+                        enhanced: enhanceToggle.checked,
+                        qualityBoost: qualityBoostToggle.checked,
+                        hasNegative: !!negativePrompt,
+                        model: modelSelect.value,
+                    });
+
+                } catch (err) {
+                    console.error('❌ 生成失败:', err);
+                    errorToast.classList.add('visible');
+                    clearTimeout(errorToast._timeout);
+                    errorToast._timeout = setTimeout(() => {
+                        errorToast.classList.remove('visible');
+                    }, 5000);
+                } finally {
+                    loadingArea.classList.remove('visible');
+                    isGenerating = false;
+                    generateBtn.disabled = false;
+                    generateBtn.innerHTML = '<span class="btn-icon">✨</span> 生成图片';
+                }
+            });
+
+            // ==========================================
+            // 辅助函数：用 Image 对象异步加载图片
+            // ==========================================
+            function loadImageAsync(url) {
+                return new Promise((resolve, reject) => {
+                    const img = new Image();
+                    // 超时时间：大尺寸图片可能需要更久（1024×1024 实测约 40s）
+                    const isLarge = selectedWidth >= 1024 && selectedHeight >= 1024;
+                    const timeoutMs = isLarge ? 120000 : 90000;
+                    const timeout = setTimeout(() => {
+                        img.src = '';
+                        reject(new Error('请求超时，请检查网络连接'));
+                    }, timeoutMs);
+
+                    img.onload = () => {
+                        clearTimeout(timeout);
+                        resolve(img);
+                    };
+
+                    img.onerror = () => {
+                        clearTimeout(timeout);
+                        reject(new Error('图片加载失败，API 可能暂时不可用'));
+                    };
+
+                    img.src = url;
+                });
+            }
+
+            // ==========================================
+            // 点击结果图片 → 模态框放大查看
+            // ==========================================
+            resultImageWrap.addEventListener('click', function() {
+                const src = resultImage.src;
+                if (!src) return;
+                openModal(src, resultPrompt.textContent || '');
+            });
+
+            // ==========================================
+            // 下载图片按钮
+            // ==========================================
+            downloadBtn.addEventListener('click', async function(e) {
+                e.stopPropagation();
+                const src = resultImage.src;
+                if (!src) return;
+
+                try {
+                    // 尝试通过 fetch 下载（可能因 CORS 失败）
+                    const response = await fetch(src, { mode: 'cors' });
+                    if (!response.ok) throw new Error('fetch failed');
+                    const blob = await response.blob();
+                    const blobUrl = URL.createObjectURL(blob);
+                    triggerDownload(blobUrl);
+                    URL.revokeObjectURL(blobUrl);
+                } catch (err) {
+                    console.warn('fetch 下载失败（可能是 CORS），尝试直接下载...', err.message);
+                    // 降级方案1：用 canvas 转 blob 下载
+                    try {
+                        const canvas = document.createElement('canvas');
+                        const img = new Image();
+                        img.crossOrigin = 'anonymous';
+                        await new Promise((resolve, reject) => {
+                            img.onload = resolve;
+                            img.onerror = () => reject(new Error('canvas load failed'));
+                            img.src = src;
+                        });
+                        canvas.width = img.naturalWidth;
+                        canvas.height = img.naturalHeight;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0);
+                        const blobUrl = canvas.toDataURL('image/png');
+                        triggerDownload(blobUrl);
+                    } catch (err2) {
+                        console.warn('canvas 下载也失败，打开新标签页...', err2.message);
+                        // 降级方案2：直接打开图片链接
+                        window.open(src, '_blank');
+                    }
+                }
+            });
+
+            /**
+             * 触发浏览器下载
+             */
+            function triggerDownload(blobUrl) {
+                const a = document.createElement('a');
+                a.href = blobUrl;
+                const promptText = (resultPrompt.textContent || '')
+                    .replace('📝 ', '')
+                    .replace(/\s+/g, '_')
+                    .slice(0, 30);
+                a.download = `ai_${promptText}_${selectedWidth}x${selectedHeight}.png`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+            }
+
+            // ==========================================
+            // 模态框操作
+            // ==========================================
+            function openModal(src, promptText) {
+                modalImage.src = src;
+                modalPrompt.textContent = promptText;
+                modalOverlay.classList.add('visible');
+                document.body.style.overflow = 'hidden';
+            }
+
+            function closeModal() {
+                modalOverlay.classList.remove('visible');
+                document.body.style.overflow = '';
+            }
+
+            modalClose.addEventListener('click', closeModal);
+            modalOverlay.addEventListener('click', function(e) {
+                if (e.target === modalOverlay) closeModal();
+            });
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape' && modalOverlay.classList.contains('visible')) {
+                    closeModal();
+                }
+            });
+
+            // ==========================================
+            // 历史记录管理（localStorage）
+            // ==========================================
+            const HISTORY_KEY = 'ai_image_generator_history_v2';
+            const MAX_HISTORY = 8;
+
+            function getHistory() {
+                try {
+                    const raw = localStorage.getItem(HISTORY_KEY);
+                    return raw ? JSON.parse(raw) : [];
+                } catch (e) {
+                    return [];
+                }
+            }
+
+            function saveToHistory(src, prompt, width, height, options = {}) {
+                const history = getHistory();
+                history.unshift({
+                    src: src,
+                    prompt: prompt,
+                    width: width,
+                    height: height,
+                    enhanced: options.enhanced || false,
+                    qualityBoost: options.qualityBoost || false,
+                    hasNegative: options.hasNegative || false,
+                    model: options.model || 'flux',
+                    time: Date.now(),
+                });
+                if (history.length > MAX_HISTORY) {
+                    history.length = MAX_HISTORY;
+                }
+                try {
+                    localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+                } catch (e) {
+                    history.pop();
+                    try {
+                        localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+                    } catch (e2) {
+                        console.warn('localStorage 存储空间已满');
+                    }
+                }
+                renderHistory();
+            }
+
+            function renderHistory() {
+                const history = getHistory();
+
+                if (history.length === 0) {
+                    historyList.innerHTML =
+                        '<div class="history-empty">📭 暂无记录<br>生成第一张图片吧！</div>';
+                    return;
+                }
+
+                historyList.innerHTML = history.map((item, index) => {
+                    // 构建标签
+                    const badges = [];
+                    if (item.enhanced) badges.push('<span class="history-badge">增强</span>');
+                    if (item.qualityBoost) badges.push('<span class="history-badge">画质</span>');
+                    if (item.model && item.model !== 'flux') badges.push(`<span class="history-badge">${escapeHtml(item.model)}</span>`);
+
+                    return `
+                    <div class="history-item" data-index="${index}">
+                        <img class="history-thumb"
+                             src="${escapeHtml(item.src)}"
+                             alt="缩略图"
+                             loading="lazy"
+                             onerror="this.style.display='none'" />
+                        <div class="history-info">
+                            <span class="history-prompt-text">
+                                ${escapeHtml(item.prompt)}${badges.join('')}
+                            </span>
+                            <span class="history-size-text">${item.width}×${item.height}</span>
+                        </div>
+                    </div>
+                `;
+                }).join('');
+
+                historyList.querySelectorAll('.history-item').forEach(item => {
+                    item.addEventListener('click', function() {
+                        const index = parseInt(this.dataset.index, 10);
+                        const record = history[index];
+                        if (record && record.src) {
+                            openModal(record.src,
+                                `📝 ${record.prompt}（${record.width}×${record.height}）`);
+                        }
+                    });
+                });
+            }
+
+            function escapeHtml(str) {
+                const div = document.createElement('div');
+                div.textContent = str;
+                return div.innerHTML;
+            }
+
+            clearHistoryBtn.addEventListener('click', function() {
+                if (confirm('确定要清空所有历史记录吗？此操作不可撤销。')) {
+                    localStorage.removeItem(HISTORY_KEY);
+                    renderHistory();
+                }
+            });
+
+            // ==========================================
+            // 页面初始化
+            // ==========================================
+            renderHistory();
+
+            // 支持 Ctrl+Enter 快速生成
+            promptInput.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                    e.preventDefault();
+                    generateBtn.click();
+                }
+            });
+
+            // 负向提示词也支持 Ctrl+Enter
+            negativePromptInput.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                    e.preventDefault();
+                    generateBtn.click();
+                }
+            });
+
+            console.log('✅ AI 图片生成器 v3 初始化完成');
+            console.log('🆕 功能：image.pollinations.ai | 多模型 | AI增强 | 画质关键词 | 负向提示词');
+            console.log('💡 提示：Ctrl+Enter 快速生成  |  付费模型在 auth.pollinations.ai 获取 Key');
+            console.log('⚠️  注意：Flux/Turbo 是免费模型，人脸细节可能不稳定；追求人脸质量请选 Seedream（需API Key）');
+        })();
+    </script>
+</body>
+</html>
